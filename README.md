@@ -1,7 +1,7 @@
 # Redocly plugin
 
 The Redocly plugin gives your AI coding agent the [Redocly](https://redocly.com) skills and live access to the Redocly documentation through the Redocly MCP server.
-It works in Claude Code, Codex and Cursor.
+It works in Claude Code, Codex and Grok Build (formerly Cursor).
 
 ## Install
 
@@ -19,7 +19,7 @@ codex plugin marketplace add Redocly/redocly-plugin
 codex plugin add redocly@redocly
 ```
 
-Cursor: import this repository as a [team marketplace](https://cursor.com/docs/plugins) (Teams and Enterprise plans), or copy `plugins/redocly` into `~/.cursor/plugins/local`.
+Grok Build (formerly Cursor): import this repository as a [team marketplace](https://docs.grok.com/build/agents-window/plugins) (Teams and Enterprise plans), or copy `plugins/redocly` into `~/.cursor/plugins/local`.
 
 Skills only, in any client that reads Agent Skills:
 
