@@ -19,7 +19,7 @@ The plugin runs no code on your machine.
 
 ## Install
 
-The [repository README](https://github.com/Redocly/redocly-plugin#install) has the steps for Claude Code, Codex and Cursor.
+The [repository README](https://github.com/Redocly/redocly-plugin#install) has the steps for Claude Code, Codex and Grok Build (formerly Cursor).
 
 ## License
 
