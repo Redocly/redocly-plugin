@@ -16,7 +16,7 @@ body:
       options:
         - Claude Code
         - Codex
-        - Cursor
+        - Grok Build (formerly Cursor)
         - Other
     validations:
       required: true
