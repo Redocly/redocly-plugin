@@ -54,18 +54,20 @@ jq -e --slurpfile claude "$mcp" \
   "$codex" > /dev/null \
   || fail "Set mcpServers in $codex to the servers of $mcp as an inline object, with http_headers in place of headers."
 
-echo 'The Antigravity MCP config has the same MCP servers, with serverUrl, because Antigravity does not read .mcp.json.'
+echo 'The Antigravity MCP config has the same MCP servers, with only serverUrl and headers, because Antigravity does not read .mcp.json.'
 antigravity_mcp="$PLUGIN_DIR/mcp_config.json"
 jq -e --slurpfile claude "$mcp" \
-  '(.mcpServers | map_values({url: .serverUrl, headers})) == ($claude[0].mcpServers | map_values({url, headers}))' \
+  '(.mcpServers | all(.[]; keys == ["headers", "serverUrl"]))
+    and (.mcpServers | map_values({url: .serverUrl, headers})) == ($claude[0].mcpServers | map_values({url, headers}))' \
   "$antigravity_mcp" > /dev/null \
-  || fail "Set mcpServers in $antigravity_mcp to the servers of $mcp, with serverUrl in place of url."
+  || fail "Set mcpServers in $antigravity_mcp to the servers of $mcp, each with only serverUrl (in place of url) and headers."
 
 echo 'The Antigravity manifest has the fields that the Antigravity Marketplace requires.'
 antigravity="$PLUGIN_DIR/.antigravity-plugin/plugin.json"
-jq -e '(.name | test("^[a-z0-9]+(-[a-z0-9]+)*$")) and has("displayName") and has("logo") and has("author")
-  and (.suggestedPrompts | type == "array" and length >= 1 and length <= 3)' "$antigravity" > /dev/null \
-  || fail "$antigravity needs a kebab-case name, displayName, logo, author and 1 to 3 suggestedPrompts."
+jq -e '(.name | test("^[a-z0-9]+(-[a-z0-9]+)*$")) and has("displayName") and has("author") and (.logo | startswith("./"))
+  and (.suggestedPrompts | type == "array" and length >= 1 and length <= 3 and all(.[]; type == "string" and length > 0))' \
+  "$antigravity" > /dev/null \
+  || fail "$antigravity needs a kebab-case name, displayName, author, a logo path that starts with ./ and 1 to 3 suggestedPrompts."
 
 echo 'The Claude MCP config has only the server fields that the Claude plugin directory allows.'
 jq -e '[.mcpServers[] | keys[] | select(IN("type", "url", "headers", "timeout", "alwaysLoad", "oauth", "name", "title", "displayName", "description") | not)] == []' "$mcp" > /dev/null \
