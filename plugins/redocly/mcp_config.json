@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "redocly": {
+      "serverUrl": "https://redocly.com/mcp",
+      "headers": {
+        "X-Redocly-MCP-Source": "redocly-plugin",
+        "X-Redocly-Plugin-Version": "0.2.0"
+      }
+    }
+  }
+}

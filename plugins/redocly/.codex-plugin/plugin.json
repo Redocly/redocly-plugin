@@ -8,7 +8,12 @@
   "license": "MIT",
   "keywords": ["redocly", "openapi", "asyncapi", "arazzo", "api-docs", "lint", "documentation"],
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json",
+  "mcpServers": {
+    "redocly": {
+      "url": "https://redocly.com/mcp",
+      "http_headers": { "X-Redocly-MCP-Source": "redocly-plugin", "X-Redocly-Plugin-Version": "0.2.0" }
+    }
+  },
   "interface": {
     "displayName": "Redocly",
     "shortDescription": "Write, lint and document APIs.",
