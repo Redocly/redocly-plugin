@@ -85,10 +85,13 @@ format_names() {
 }
 
 mcp_has_version() {
-  jq -e --arg version "$1" '[.mcpServers[].headers["X-Redocly-Plugin-Version"]] | length > 0 and all(. == $version)' \
-    "$PLUGIN_DIR/.mcp.json" > /dev/null \
-    && jq -e --arg version "$1" '[.mcpServers[].http_headers["X-Redocly-Plugin-Version"]] | length > 0 and all(. == $version)' \
-      "$PLUGIN_DIR/.codex-plugin/plugin.json" > /dev/null
+  local file
+  for file in "$PLUGIN_DIR/.mcp.json" "$PLUGIN_DIR/mcp_config.json"; do
+    jq -e --arg version "$1" '[.mcpServers[].headers["X-Redocly-Plugin-Version"]] | length > 0 and all(. == $version)' \
+      "$file" > /dev/null || return 1
+  done
+  jq -e --arg version "$1" '[.mcpServers[].http_headers["X-Redocly-Plugin-Version"]] | length > 0 and all(. == $version)' \
+    "$PLUGIN_DIR/.codex-plugin/plugin.json" > /dev/null
 }
 
 raise_patch_version() {
@@ -100,7 +103,7 @@ raise_patch_version() {
     rm "$manifest.bak"
     [ "$(jq -r .version "$manifest")" = "$next" ] || fail "Could not set the version in $manifest."
   done
-  for file in "$PLUGIN_DIR/.mcp.json" "$PLUGIN_DIR/.codex-plugin/plugin.json"; do
+  for file in "$PLUGIN_DIR/.mcp.json" "$PLUGIN_DIR/mcp_config.json" "$PLUGIN_DIR/.codex-plugin/plugin.json"; do
     sed -i.bak -E "s/\"X-Redocly-Plugin-Version\": \"$current\"/\"X-Redocly-Plugin-Version\": \"$next\"/" "$file"
     rm "$file.bak"
   done
