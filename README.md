@@ -1,7 +1,7 @@
 # Redocly plugin
 
 The Redocly plugin gives your AI coding agent the [Redocly](https://redocly.com) skills and live access to the Redocly documentation through the Redocly MCP server.
-It works in Claude Code, Codex and Grok Build (formerly Cursor).
+It works in Claude Code, Codex, Grok Build (formerly Cursor) and Google Antigravity.
 
 ## Install
 
@@ -19,7 +19,25 @@ codex plugin marketplace add Redocly/redocly-plugin
 codex plugin add redocly@redocly
 ```
 
-Grok Build (formerly Cursor): import this repository as a [team marketplace](https://docs.grok.com/build/agents-window/plugins) (Teams and Enterprise plans), or copy `plugins/redocly` into `~/.cursor/plugins/local`.
+Grok Build (formerly Cursor), desktop app: run `/add-plugin redocly` in a chat.
+This installs the copy of the plugin that Grok Build maintains in the [Grok Build Marketplace](https://cursor.com/marketplace/cursor/redocly), so its skills can be older than the skills in this repository.
+To install from this repository, import it as a [team marketplace](https://docs.grok.com/build/agents-window/plugins) (Teams and Enterprise plans), or copy `plugins/redocly` into `~/.cursor/plugins/local`.
+
+Grok Build, `grok` CLI:
+
+```bash
+grok plugin marketplace add Redocly/redocly-plugin
+grok plugin install redocly --trust
+```
+
+Google Antigravity:
+
+```bash
+agy plugin install https://github.com/Redocly/redocly-plugin
+```
+
+Antigravity installs a copy of the plugin and does not update it. To update the copy, run the command again.
+The command also installs the plugin for the Antigravity app, which lists it under **Customizations** > **Installed**.
 
 Skills only, in any client that reads Agent Skills:
 
