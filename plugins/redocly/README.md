@@ -11,7 +11,8 @@ The skills are copies of the skills in the Redocly [skills index](https://redocl
 
 ## MCP server
 
-`.mcp.json` registers the Redocly MCP server at `https://redocly.com/mcp` over HTTP. For Codex, `.codex-plugin/plugin.json` registers the same server.
+The plugin registers the Redocly MCP server at `https://redocly.com/mcp` over HTTP.
+Each client reads the server from its own file: `.mcp.json` (Claude Code and Grok Build), `.codex-plugin/plugin.json` (Codex) and `mcp_config.json` (Google Antigravity).
 The server searches and reads the current Redocly documentation.
 It only reads data, except when it sends a report about a wrong or incomplete page to the Redocly documentation team.
 Redocly receives the tool calls that the agent sends, not your conversation. The [Redocly MCP server docs](https://redocly.com/docs/realm/customization/mcp-server/redocly-mcp) and the [Redocly Privacy Notice](https://redocly.com/privacy-notice) describe the data it keeps.
@@ -19,7 +20,7 @@ The plugin runs no code on your machine.
 
 ## Install
 
-The [repository README](https://github.com/Redocly/redocly-plugin#install) has the steps for Claude Code, Codex and Grok Build (formerly Cursor).
+The [repository README](https://github.com/Redocly/redocly-plugin#install) has the steps for Claude Code, Codex, Grok Build (formerly Cursor) and Google Antigravity.
 
 ## License
 
