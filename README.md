@@ -37,6 +37,7 @@ agy plugin install https://github.com/Redocly/redocly-plugin
 ```
 
 Antigravity installs a copy of the plugin and does not update it. To update the copy, run the command again.
+The command also installs the plugin for the Antigravity app, which lists it under **Customizations** > **Installed**.
 
 Skills only, in any client that reads Agent Skills:
 
