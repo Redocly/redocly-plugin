@@ -10,27 +10,37 @@ MANIFEST='plugins/redocly/.claude-plugin/plugin.json'
 
 work_dir="$(mktemp -d)"
 server_pid=''
-trap '[ -z "$server_pid" ] || kill "$server_pid"; rm -rf "$work_dir"' EXIT
+trap 'kill "$server_pid" 2> /dev/null || true; rm -rf "$work_dir"' EXIT
 served="$work_dir/served"
 entries="$work_dir/entries.jsonl"
 passed=0
 failed=0
 
 cat > "$work_dir/build-archive.py" << 'EOF'
-# Usage: build-archive.py <archive> <kind>:<path>[:<value>]... Kinds: file (value is the content), bytes and random
-# (value is the size), link (value is the target), folder. Every entry gets mode 0755.
+# Usage: build-archive.py <archive> [format:<format>] <kind>:<path>[:<value>]... Formats: ustar (default), gnu, pax (every
+# entry gets a PAX header), base256 (the first header gets a base-256 uid). Kinds: file (value is the content), bytes and
+# random (value is the size), link (value is the target), folder. Every entry gets mode 0755.
+import gzip
 import io
 import os
 import sys
 import tarfile
 
+FORMATS = {'ustar': tarfile.USTAR_FORMAT, 'gnu': tarfile.GNU_FORMAT, 'pax': tarfile.PAX_FORMAT, 'base256': tarfile.USTAR_FORMAT}
+
 archive, *specifications = sys.argv[1:]
-with tarfile.open(archive, 'w:gz') as tar:
+archive_format = 'ustar'
+if specifications and specifications[0].startswith('format:'):
+    archive_format = specifications.pop(0).split(':', 1)[1]
+buffer = io.BytesIO()
+with tarfile.open(fileobj=buffer, mode='w', format=FORMATS[archive_format], encoding='utf-8', errors='surrogateescape') as tar:
     for specification in specifications:
         kind, path, *rest = specification.split(':', 2)
         value = rest[0] if rest else ''
         info = tarfile.TarInfo(path)
         info.mode = 0o755
+        if archive_format == 'pax':
+            info.pax_headers = {'comment': 'fixture'}
         data = b''
         if kind == 'link':
             info.type = tarfile.SYMTYPE
@@ -45,7 +55,26 @@ with tarfile.open(archive, 'w:gz') as tar:
             data = value.encode()
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
+tar_bytes = bytearray(buffer.getvalue())
+if archive_format == 'base256':
+    tar_bytes[108:116] = b'\x80' + bytes(7)
+    tar_bytes[148:156] = b' ' * 8
+    tar_bytes[148:156] = b'%06o\x00 ' % sum(tar_bytes[:512])
+with open(archive, 'wb') as file:
+    file.write(gzip.compress(bytes(tar_bytes)))
 EOF
+
+# A curl that drops --max-filesize, to prove that the sync checks the size of the download itself.
+mkdir "$work_dir/curl-without-cap"
+cat > "$work_dir/curl-without-cap/curl" << EOF
+#!/usr/bin/env bash
+arguments=()
+while [ \$# -gt 0 ]; do
+  if [ "\$1" = --max-filesize ]; then shift 2; else arguments+=("\$1"); shift; fi
+done
+exec '$(command -v curl)' "\${arguments[@]}"
+EOF
+chmod +x "$work_dir/curl-without-cap/curl"
 
 mkdir "$served"
 python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory "$served" > "$work_dir/server.log" 2>&1 &
@@ -119,7 +148,7 @@ run_sync() {
   cp -R "$case_dir/plugins/redocly/skills" "$case_dir/skills-before"
   status=0
   # The umask 077 proves that the mirror sets the mode of an extra file, and does not get it from the umask.
-  (umask 077 && cd "$case_dir" && LC_ALL=C SKILLS_BASE_URL="$BASE_URL" GITHUB_OUTPUT="$case_dir/output" SYNC_BODY_FILE="$case_dir/body.md" \
+  (umask 077 && cd "$case_dir" && PATH="${1:+$1:}$PATH" LC_ALL=C SKILLS_BASE_URL="$BASE_URL" GITHUB_OUTPUT="$case_dir/output" SYNC_BODY_FILE="$case_dir/body.md" \
     "$SCRIPTS/context-sync.sh") > "$case_dir/stdout" 2> "$case_dir/stderr" || status=$?
 }
 
@@ -325,6 +354,78 @@ start_refusal_case no-root-skill-md
 publish_archive beta 'file:references/SKILL.md:beta' 'file:references/guide.md:guide'
 run_sync
 expect_refused 'The mirror refuses the archive of the skill "beta". The archive has no SKILL.md at its root.'
+
+start_refusal_case too-large-download-without-curl-cap
+publish_archive beta 'file:SKILL.md:beta' 'random:images/noise.png:2200000'
+run_sync "$work_dir/curl-without-cap"
+expect_refused 'The mirror refuses the archive of the skill "beta". It does not download, or it is larger than 2 MiB.'
+
+start_refusal_case gzip-bomb
+head -c 3000000 /dev/zero | gzip > "$served/agent-skills/beta.tar.gz"
+add_entry beta archive "$BASE_URL/beta.tar.gz" "$(digest_of "$served/agent-skills/beta.tar.gz")"
+run_sync
+expect_refused 'The mirror refuses the archive of the skill "beta". The archive unpacks to more than'
+
+start_refusal_case corrupt-deflate
+printf '\037\213\010\000\000\000\000\000\000\003not deflate data' > "$served/agent-skills/beta.tar.gz"
+add_entry beta archive "$BASE_URL/beta.tar.gz" "$(digest_of "$served/agent-skills/beta.tar.gz")"
+run_sync
+expect_refused 'The mirror refuses the archive of the skill "beta". The archive is not a valid .tar.gz file.'
+expect 'the error is one line' [ "$(wc -l < "$case_dir/stderr" | tr -d ' ')" = 1 ]
+
+start_refusal_case pax-header
+publish_archive beta 'format:pax' 'file:SKILL.md:beta'
+run_sync
+expect_refused "The mirror refuses the archive of the skill \"beta\". The entry 'SKILL.md' has a PAX or GNU extension header."
+
+start_refusal_case gnu-long-name
+long_name="references/$(printf 'a%.0s' $(seq 100)).md"
+publish_archive beta 'format:gnu' "file:$long_name:long" 'file:SKILL.md:beta'
+run_sync
+expect_refused "The entry '$long_name' has a PAX or GNU extension header."
+
+start_refusal_case gnu-header
+publish_archive beta 'format:gnu' 'file:SKILL.md:beta'
+run_sync
+expect_refused "The entry 'SKILL.md' does not have a POSIX ustar header."
+
+start_refusal_case base-256-number
+publish_archive beta 'format:base256' 'file:SKILL.md:beta'
+run_sync
+expect_refused "The entry 'SKILL.md' has a base-256 number."
+
+start_refusal_case path-longer-than-100-bytes
+long_path="references/$(printf 'a%.0s' $(seq 90))/guide.md"
+publish_archive beta 'file:SKILL.md:beta' "file:$long_path:guide"
+run_sync
+expect_refused "The entry '$long_path' is longer than 100 bytes."
+
+start_refusal_case not-utf-8-name
+publish_archive beta 'file:SKILL.md:beta' $'file:references/bad\xff.md:bad'
+run_sync
+expect_refused "The entry 'references/bad\\udcff.md' has a character that is not printable."
+expect 'the error is one line' [ "$(wc -l < "$case_dir/stderr" | tr -d ' ')" = 1 ]
+
+start_refusal_case bidi-name
+publish_archive beta 'file:SKILL.md:beta' $'file:references/a\u202egnp.md:bidi'
+run_sync
+expect_refused "The entry 'references/a\\u202egnp.md' has a character that is not printable."
+
+start_refusal_case c1-control-name
+publish_archive beta 'file:SKILL.md:beta' $'file:references/a\u0085b.md:control'
+run_sync
+expect_refused "The entry 'references/a\\x85b.md' has a character that is not printable."
+
+start_refusal_case backtick-name
+publish_archive beta 'file:SKILL.md:beta' 'file:references/a`b.md:backtick'
+run_sync
+expect_refused "The entry 'references/a\`b.md' has a backtick."
+
+start_case at-sign-in-body
+publish_archive beta 'file:SKILL.md:beta' 'file:references/@team.md:team'
+run_sync
+expect 'the run passes' [ "$status" -eq 0 ]
+expect 'the body prints the name in a code span' body_has '  - `beta`: added `SKILL.md`, `references/@team.md`'
 
 start_refusal_case not-gzip
 printf 'not an archive' > "$served/agent-skills/beta.tar.gz"

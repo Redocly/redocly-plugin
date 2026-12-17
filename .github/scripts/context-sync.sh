@@ -6,6 +6,7 @@ set -euo pipefail
 
 SKILLS_BASE_URL="${SKILLS_BASE_URL:-https://redocly.com/.well-known/agent-skills}"
 PLUGIN_DIR='plugins/redocly'
+MAX_ARCHIVE_BYTES=2097152
 SCRIPTS_DIR="$(dirname "${BASH_SOURCE[0]}")"
 
 work_dir="$(mktemp -d)"
@@ -64,7 +65,8 @@ download_skills() {
     mkdir "$work_dir/skills/$name"
     if [ "$type" = 'archive' ]; then
       file="$work_dir/$name.tar.gz"
-      fetch "$SKILLS_BASE_URL/$name.tar.gz" "$file" --max-filesize 2097152 \
+      { fetch "$SKILLS_BASE_URL/$name.tar.gz" "$file" --max-filesize "$MAX_ARCHIVE_BYTES" \
+        && [ "$(wc -c < "$file")" -le "$MAX_ARCHIVE_BYTES" ]; } \
         || fail "The mirror refuses the archive of the skill \"$name\". It does not download, or it is larger than 2 MiB."
     else
       file="$work_dir/skills/$name/SKILL.md"
