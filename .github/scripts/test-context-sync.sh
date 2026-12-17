@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests context-sync.sh against fixture skills that a local HTTP server serves.
-# Run it from the repository root: .github/scripts/test-context-sync.sh. It needs curl, jq, python3 and sha256sum.
+# Tests context-sync.sh against fixture skills that a local HTTP server serves, and tests the skills check in check-plugin.sh.
+# Run it from the repository root: .github/scripts/test-context-sync.sh. It needs curl, git, jq, python3 and sha256sum.
 # shellcheck disable=SC2016 # The backticks in the expected text are Markdown, not a command.
 set -euo pipefail
 
@@ -355,6 +355,34 @@ publish_archive beta 'file:SKILL.md:beta'
 add_entry gamma zip "$BASE_URL/gamma.tar.gz" "$(digest_of "$served/agent-skills/beta.tar.gz")"
 run_sync
 expect_refused 'The skills index has invalid entries: gamma'
+
+checkout="$work_dir/checkout"
+mkdir "$checkout"
+git -C "$REPO" archive HEAD | tar -x -C "$checkout"
+git -C "$checkout" init --quiet
+git -C "$checkout" add --all
+
+# Each case breaks a copy of the checkout and expects check-plugin.sh to fail with a message that names the path.
+expect_check_fails() {
+  case_name="check-plugin-$1"
+  echo "# $case_name"
+  local copy="$work_dir/cases/$case_name" path="$2"
+  shift 2
+  cp -R "$checkout" "$copy"
+  (cd "$copy/plugins/redocly/skills" && "$@")
+  status=0
+  (cd "$copy" && "$SCRIPTS/check-plugin.sh") > /dev/null 2> "$copy.stderr" || status=$?
+  expect 'the check fails' [ "$status" -ne 0 ]
+  expect "the error names $path" grep -qF -- "$path" "$copy.stderr"
+}
+
+expect_check_fails symbolic-link plugins/redocly/skills/redocly/link.md ln -s SKILL.md redocly/link.md
+expect_check_fails hidden-file plugins/redocly/skills/redocly/.notes.md touch redocly/.notes.md
+expect_check_fails hidden-folder plugins/redocly/skills/redocly/.notes sh -c 'mkdir redocly/.notes && touch redocly/.notes/a.md'
+expect_check_fails executable-file plugins/redocly/skills/redocly/run.md sh -c 'touch redocly/run.md && chmod +x redocly/run.md'
+expect_check_fails extension plugins/redocly/skills/redocly/run.sh touch redocly/run.sh
+expect_check_fails no-skill-md plugins/redocly/skills/empty sh -c 'mkdir -p empty/references && touch empty/references/a.md'
+expect_check_fails loose-file plugins/redocly/skills/notes.md touch notes.md
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

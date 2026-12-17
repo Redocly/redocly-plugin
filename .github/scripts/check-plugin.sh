@@ -101,6 +101,19 @@ for marketplace in .claude-plugin/marketplace.json .cursor-plugin/marketplace.js
   [ -z "$keys" ] || fail "The $name entry in $marketplace has other values for: $keys"
 done
 
+skills="$PLUGIN_DIR/skills"
+echo "Every entry in $skills is a skill folder with SKILL.md."
+for skill in "$skills"/*; do
+  { [ -d "$skill" ] && [ ! -L "$skill" ] && [ -f "$skill/SKILL.md" ]; } || fail "Make $skill a skill folder with SKILL.md, or remove it."
+done
+
+echo "The skill folders hold only regular files with the extension .md, .png, .jpg, .jpeg, .gif or .webp, and no hidden or executable file."
+invalid="$(find "$skills" -mindepth 1 \( -name '.*' -o -type l -o \( ! -type f ! -type d \) \
+  -o \( -type f \( -perm -u=x -o -perm -g=x -o -perm -o=x \) \) \
+  -o \( -type f ! \( -iname '*.md' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' -o -iname '*.webp' \) \) \) \
+  -print | sort)"
+[ -z "$invalid" ] || fail "Remove these paths, or make each a regular, not executable file with an allowed extension: ${invalid//$'\n'/, }"
+
 echo "$SERVER_JSON has the fields that the MCP Registry requires, and its description fits in 100 characters."
 [ -f "$SERVER_JSON" ] || fail "$SERVER_JSON is missing. The MCP Registry entry needs it."
 jq -e '.name | test("^com\\.redocly/[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?$")' "$SERVER_JSON" > /dev/null \
