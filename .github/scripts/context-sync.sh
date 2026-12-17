@@ -6,6 +6,7 @@ set -euo pipefail
 
 SKILLS_BASE_URL="${SKILLS_BASE_URL:-https://redocly.com/.well-known/agent-skills}"
 PLUGIN_DIR='plugins/redocly'
+SCRIPTS_DIR="$(dirname "${BASH_SOURCE[0]}")"
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
@@ -23,7 +24,7 @@ write_output() {
 }
 
 fetch() {
-  curl --fail --silent --show-error --location --max-time 60 --retry 2 "$1" --output "$2"
+  curl --fail --silent --show-error --location --max-time 60 --retry 2 "$1" --output "$2" "${@:3}"
 }
 
 check_version() {
@@ -45,8 +46,8 @@ check_index() {
     .skills[]
     | select(
         ((.name | type == "string" and test("^[a-z0-9]+(-[a-z0-9]+)*$"))
-          and .type == "skill-md"
-          and .url == "\($base)/\(.name)/SKILL.md"
+          and ((.type == "skill-md" and .url == "\($base)/\(.name)/SKILL.md")
+            or (.type == "archive" and .url == "\($base)/\(.name).tar.gz"))
           and (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
         | not)
     | .name // "(no name)"
@@ -57,15 +58,25 @@ check_index() {
 }
 
 download_skills() {
-  local name digest file
+  local name type digest file error
   mkdir "$work_dir/skills"
-  while IFS=$'\t' read -r name digest; do
-    file="$work_dir/skills/$name/SKILL.md"
+  while IFS=$'\t' read -r name type digest; do
     mkdir "$work_dir/skills/$name"
-    fetch "$SKILLS_BASE_URL/$name/SKILL.md" "$file"
+    if [ "$type" = 'archive' ]; then
+      file="$work_dir/$name.tar.gz"
+      fetch "$SKILLS_BASE_URL/$name.tar.gz" "$file" --max-filesize 2097152 \
+        || fail "The mirror refuses the archive of the skill \"$name\". It does not download, or it is larger than 2 MiB."
+    else
+      file="$work_dir/skills/$name/SKILL.md"
+      fetch "$SKILLS_BASE_URL/$name/SKILL.md" "$file"
+    fi
     [ "sha256:$(sha256sum < "$file" | cut -d ' ' -f 1)" = "$digest" ] \
       || fail "The skill \"$name\" does not match its digest in the index."
-  done < <(jq -r '.skills[] | [.name, .digest] | @tsv' "$index")
+    if [ "$type" = 'archive' ]; then
+      error="$(python3 -I "$SCRIPTS_DIR/extract-skill-archive.py" "$file" "$work_dir/skills/$name" 2>&1)" \
+        || fail "The mirror refuses the archive of the skill \"$name\". $error"
+    fi
+  done < <(jq -r '.skills[] | [.name, .type, .digest] | @tsv' "$index")
 }
 
 list_skills() {
@@ -77,6 +88,28 @@ changed_skills() {
   while read -r name; do
     diff -r "$PLUGIN_DIR/skills/$name" "$work_dir/skills/$name" > /dev/null || echo "$name"
   done < <(comm -12 <(list_skills "$PLUGIN_DIR/skills") <(list_skills "$work_dir/skills"))
+}
+
+list_files() {
+  [ ! -d "$1" ] || (cd "$1" && find . -type f | sed 's|^\./||' | sort)
+}
+
+# Prints a Markdown list item with the files that changed in each skill folder that has an extra file.
+describe_files() {
+  local name old new details file
+  while read -r name; do
+    [ -n "$name" ] || continue
+    old="$PLUGIN_DIR/skills/$name"
+    new="$work_dir/skills/$name"
+    [ "$(sort -u <(list_files "$old") <(list_files "$new"))" != 'SKILL.md' ] || continue
+    details=''
+    details+="$(comm -13 <(list_files "$old") <(list_files "$new") | format_names | sed 's/^./; added &/')"
+    details+="$(comm -23 <(list_files "$old") <(list_files "$new") | format_names | sed 's/^./; removed &/')"
+    details+="$(comm -12 <(list_files "$old") <(list_files "$new") | while read -r file; do
+      cmp -s "$old/$file" "$new/$file" || echo "$file"
+    done | format_names | sed 's/^./; changed &/')"
+    echo "  - \`$name\`: ${details#; }"
+  done
 }
 
 format_names() {
@@ -121,9 +154,11 @@ write_body() {
     fi
     if [ -n "$added" ]; then
       echo "- **Added:** $(format_names <<< "$added")"
+      [ -z "$added_files" ] || echo "$added_files"
     fi
     if [ -n "$changed" ]; then
       echo "- **Changed:** $(format_names <<< "$changed")"
+      [ -z "$changed_files" ] || echo "$changed_files"
     fi
     echo
     # shellcheck disable=SC2016
@@ -146,6 +181,8 @@ if [ -z "$added$removed$changed" ]; then
   exit 0
 fi
 
+added_files="$(describe_files <<< "$added")"
+changed_files="$(describe_files <<< "$changed")"
 rm -rf "$PLUGIN_DIR/skills"
 mv "$work_dir/skills" "$PLUGIN_DIR/skills"
 version="$(raise_patch_version)"
