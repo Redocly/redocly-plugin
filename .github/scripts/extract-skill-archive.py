@@ -72,7 +72,7 @@ def read_files(archive):
     files = {}
     total_bytes = 0
     try:
-        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode='r:') as tar:
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode='r:', encoding='utf-8') as tar:
             for member in tar:
                 if not member.isreg():
                     raise RefusedArchive(f'The entry {ascii(member.name)} is not a regular file.')
@@ -94,7 +94,16 @@ def read_files(archive):
     conflicts = sorted(folders.intersection(files))
     if conflicts:
         raise RefusedArchive(f'The entry {ascii(conflicts[0])} is a file and a folder.')
+    check_case(sorted(files) + sorted(folders))
     return files
+
+
+def check_case(paths):
+    paths_by_lower_case = {}
+    for path in paths:
+        other = paths_by_lower_case.setdefault(path.lower(), path)
+        if other != path:
+            raise RefusedArchive(f'The entries {ascii(other)} and {ascii(path)} differ only by case.')
 
 
 def write_files(files, folder):

@@ -114,6 +114,10 @@ invalid="$(find "$skills" -mindepth 1 \( -name '.*' -o -type l -o \( ! -type f !
   -print | sort)"
 [ -z "$invalid" ] || fail "Remove these paths, or make each a regular, not executable file with an allowed extension: ${invalid//$'\n'/, }"
 
+echo "No two paths in $skills differ only by case, because a clone on macOS or Windows keeps only one of them."
+same_case="$(find "$skills" -mindepth 1 | LC_ALL=C sort | awk '{ key = tolower($0) } key in seen { print seen[key] " and " $0 } { seen[key] = $0 }')"
+[ -z "$same_case" ] || fail "Rename or remove one path of each pair that differs only by case: ${same_case//$'\n'/, }"
+
 echo "$SERVER_JSON has the fields that the MCP Registry requires, and its description fits in 100 characters."
 [ -f "$SERVER_JSON" ] || fail "$SERVER_JSON is missing. The MCP Registry entry needs it."
 jq -e '.name | test("^com\\.redocly/[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?$")' "$SERVER_JSON" > /dev/null \

@@ -333,6 +333,16 @@ publish_archive beta 'file:SKILL.md:beta' 'file:references.md:guide' 'file:refer
 run_sync
 expect_refused "The entry 'references.md' is a file and a folder."
 
+start_refusal_case file-names-differ-only-by-case
+publish_archive beta 'file:SKILL.md:beta' 'file:references/Guide.md:upper' 'file:references/guide.md:lower'
+run_sync
+expect_refused "The mirror refuses the archive of the skill \"beta\". The entries 'references/Guide.md' and 'references/guide.md' differ only by case."
+
+start_refusal_case folder-names-differ-only-by-case
+publish_archive beta 'file:SKILL.md:beta' 'file:References/a.md:upper' 'file:references/a.md:lower'
+run_sync
+expect_refused "The entries 'References/a.md' and 'references/a.md' differ only by case."
+
 start_refusal_case too-many-files
 specifications=('file:SKILL.md:beta')
 for number in $(seq 100); do specifications+=("file:references/$number.md:$number"); done
@@ -484,6 +494,13 @@ expect_check_fails executable-file plugins/redocly/skills/redocly/run.md sh -c '
 expect_check_fails extension plugins/redocly/skills/redocly/run.sh touch redocly/run.sh
 expect_check_fails no-skill-md plugins/redocly/skills/empty sh -c 'mkdir -p empty/references && touch empty/references/a.md'
 expect_check_fails loose-file plugins/redocly/skills/notes.md touch notes.md
+touch "$work_dir/case-probe" "$work_dir/CASE-PROBE"
+if [ "$(find "$work_dir" -maxdepth 1 -iname case-probe | wc -l | tr -d ' ')" = 2 ]; then
+  expect_check_fails names-differ-only-by-case \
+    'plugins/redocly/skills/redocly/Guide.md and plugins/redocly/skills/redocly/guide.md' touch redocly/Guide.md redocly/guide.md
+else
+  echo '# check-plugin-names-differ-only-by-case: skipped, because this file system ignores case'
+fi
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]
