@@ -339,9 +339,9 @@ run_sync
 expect_refused "The mirror refuses the archive of the skill \"beta\". The entries 'references/Guide.md' and 'references/guide.md' differ only by case."
 
 start_refusal_case folder-names-differ-only-by-case
-publish_archive beta 'file:SKILL.md:beta' 'file:References/a.md:upper' 'file:references/a.md:lower'
+publish_archive beta 'file:SKILL.md:beta' 'file:References/a.md:upper' 'file:references/b.md:lower'
 run_sync
-expect_refused "The entries 'References/a.md' and 'references/a.md' differ only by case."
+expect_refused "The entries 'References' and 'references' differ only by case."
 
 start_refusal_case too-many-files
 specifications=('file:SKILL.md:beta')
