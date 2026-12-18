@@ -32,3 +32,5 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: .github/scripts/check-plugin.sh "$BASE"
+      - name: Test the context sync and the skills check
+        run: .github/scripts/test-context-sync.sh
