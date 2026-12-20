@@ -121,7 +121,7 @@ same_case="$(find "$skills" -mindepth 1 | LC_ALL=C sort | awk '{ key = tolower($
 
 echo "The body of every SKILL.md is at most $SKILL_BODY_LIMIT bytes, because Google Antigravity loads no more of it."
 for skill in "$skills"/*/SKILL.md; do
-  body_bytes="$(awk 'closed { print } /^---$/ && NR > 1 { closed = 1 }' "$skill" | wc -c | tr -d ' ')"
+  body_bytes="$(awk 'closed { print } /^---[ \t\r]*$/ && NR > 1 { closed = 1 }' "$skill" | wc -c | tr -d ' ')"
   [ "$body_bytes" -le "$SKILL_BODY_LIMIT" ] \
     || fail "$(basename "$(dirname "$skill")") has a body of $body_bytes bytes. The limit is $SKILL_BODY_LIMIT bytes. Shorten the skill at its source, because the sync overwrites this file."
 done
