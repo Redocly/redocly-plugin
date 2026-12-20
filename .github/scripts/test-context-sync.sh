@@ -512,7 +512,8 @@ expect_skill_size() {
   mkdir -p "$copy/plugins/redocly/skills/redocly"
   {
     printf -- '---\nname: redocly\ndescription: A fixture skill.\n%s---\n' "$extra_front_matter"
-    head -c "$body_bytes" /dev/zero | tr '\0' a
+    head -c "$((body_bytes - 1))" /dev/zero | tr '\0' a
+    echo
   } > "$copy/plugins/redocly/skills/redocly/SKILL.md"
   status=0
   (cd "$copy" && "$SCRIPTS/check-plugin.sh") > /dev/null 2> "$copy.stderr" || status=$?
