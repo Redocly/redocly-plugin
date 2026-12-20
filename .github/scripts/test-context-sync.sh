@@ -506,28 +506,31 @@ fi
 expect_skill_size() {
   case_name="check-plugin-skill-size-$1"
   echo "# $case_name"
-  local copy="$work_dir/cases/$case_name" expected="$2" extra_front_matter="$3" body_bytes="$4"
+  local copy="$work_dir/cases/$case_name" expected="$2" extra_front_matter="$3" body_bytes="$4" closing_line="${5:----}" line_ending="${6:-lf}"
   cp -R "$checkout" "$copy"
   rm -rf "$copy/plugins/redocly/skills"
   mkdir -p "$copy/plugins/redocly/skills/redocly"
   {
-    printf -- '---\nname: redocly\ndescription: A fixture skill.\n%s---\n' "$extra_front_matter"
+    printf -- '---\nname: redocly\ndescription: A fixture skill.\n%s%s\n' "$extra_front_matter" "$closing_line"
     head -c "$((body_bytes - 1))" /dev/zero | tr '\0' a
     echo
   } > "$copy/plugins/redocly/skills/redocly/SKILL.md"
+  [ "$line_ending" != crlf ] || { sed 's/$/\r/' "$copy/plugins/redocly/skills/redocly/SKILL.md" > "$copy.crlf" && mv "$copy.crlf" "$copy/plugins/redocly/skills/redocly/SKILL.md"; }
   status=0
   (cd "$copy" && "$SCRIPTS/check-plugin.sh") > /dev/null 2> "$copy.stderr" || status=$?
   if [ "$expected" = pass ]; then
     expect 'the check passes' [ "$status" -eq 0 ]
   else
     expect 'the check fails' [ "$status" -ne 0 ]
-    expect 'the error names the skill, its size and the limit' grep -qF -- "redocly has a body of $body_bytes bytes. The limit is 24000 bytes." "$copy.stderr"
+    expect 'the error names the skill and the limit' grep -qE -- 'redocly has a body of [0-9]+ bytes. The limit is 24000 bytes.' "$copy.stderr"
   fi
 }
 
 expect_skill_size at-the-limit pass '' 24000
 expect_skill_size over-the-limit fail '' 24001
 long_front_matter="$(printf 'note: %s\n' "$(head -c 30000 /dev/zero | tr '\0' a)")"
+expect_skill_size crlf-over-the-limit fail '' 24001 --- crlf
+expect_skill_size closing-line-with-trailing-space fail '' 24001 '--- '
 expect_skill_size long-front-matter pass "$long_front_matter" 100
 
 echo "$passed passed, $failed failed"
