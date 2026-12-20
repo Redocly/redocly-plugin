@@ -33,13 +33,16 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: .github/scripts/check-plugin.sh "$BASE"
       - name: Test the context sync and the skills check
+        if: ${{ !cancelled() }}
         run: .github/scripts/test-context-sync.sh
       - name: Install the latest Antigravity CLI
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL --retry 3 https://antigravity.google/cli/install.sh | bash -s -- --dir "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "Antigravity CLI $("$HOME/.local/bin/agy" --version)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Validate the plugin with Antigravity
+        if: ${{ !cancelled() }}
         # --strict would fail on .mcp.json, which Claude Code and Grok Build read. This filter comes from the Antigravity docs, section "Recommendations for CI".
         run: |
           agy plugin validate --json ./plugins/redocly | tee /dev/stderr | jq -e '
