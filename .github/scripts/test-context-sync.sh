@@ -502,5 +502,32 @@ else
   echo '# check-plugin-names-differ-only-by-case: skipped, because this file system ignores case'
 fi
 
+# Each case replaces the skills of a copy with one skill. The body is the text after the closing --- line of the front matter.
+expect_skill_size() {
+  case_name="check-plugin-skill-size-$1"
+  echo "# $case_name"
+  local copy="$work_dir/cases/$case_name" expected="$2" extra_front_matter="$3" body_bytes="$4"
+  cp -R "$checkout" "$copy"
+  rm -rf "$copy/plugins/redocly/skills"
+  mkdir -p "$copy/plugins/redocly/skills/redocly"
+  {
+    printf -- '---\nname: redocly\ndescription: A fixture skill.\n%s---\n' "$extra_front_matter"
+    head -c "$body_bytes" /dev/zero | tr '\0' a
+  } > "$copy/plugins/redocly/skills/redocly/SKILL.md"
+  status=0
+  (cd "$copy" && "$SCRIPTS/check-plugin.sh") > /dev/null 2> "$copy.stderr" || status=$?
+  if [ "$expected" = pass ]; then
+    expect 'the check passes' [ "$status" -eq 0 ]
+  else
+    expect 'the check fails' [ "$status" -ne 0 ]
+    expect 'the error names the skill, its size and the limit' grep -qF -- "redocly has a body of $body_bytes bytes. The limit is 24000 bytes." "$copy.stderr"
+  fi
+}
+
+expect_skill_size at-the-limit pass '' 24000
+expect_skill_size over-the-limit fail '' 24001
+long_front_matter="$(printf 'note: %s\n' "$(head -c 30000 /dev/zero | tr '\0' a)")"
+expect_skill_size long-front-matter pass "$long_front_matter" 100
+
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]
