@@ -533,5 +533,37 @@ expect_skill_size crlf-over-the-limit fail '' 24001 --- crlf
 expect_skill_size closing-line-with-trailing-space fail '' 24001 '--- '
 expect_skill_size long-front-matter pass "$long_front_matter" 100
 
+# Each case replaces the skills of a copy with one skill whose SKILL.md has one link, and creates the file when a fourth argument names it.
+expect_skill_link() {
+  case_name="check-plugin-skill-link-$1"
+  echo "# $case_name"
+  local copy="$work_dir/cases/$case_name" expected="$2" target="$3" existing_file="${4:-}"
+  cp -R "$checkout" "$copy"
+  rm -rf "$copy/plugins/redocly/skills"
+  mkdir -p "$copy/plugins/redocly/skills/redocly"
+  printf -- '---\nname: redocly\ndescription: A fixture skill.\n---\nRead [the page](%s).\n' "$target" > "$copy/plugins/redocly/skills/redocly/SKILL.md"
+  [ -z "$existing_file" ] || { mkdir -p "$(dirname "$copy/plugins/redocly/skills/redocly/$existing_file")" && touch "$copy/plugins/redocly/skills/redocly/$existing_file"; }
+  status=0
+  (cd "$copy" && "$SCRIPTS/check-plugin.sh") > /dev/null 2> "$copy.stderr" || status=$?
+  if [ "$expected" = pass ]; then
+    expect 'the check passes' [ "$status" -eq 0 ]
+  else
+    expect 'the check fails' [ "$status" -ne 0 ]
+    expect 'the error names the skill and the missing file' grep -qF -- 'redocly links to references/x.md, which is not in the skill folder.' "$copy.stderr"
+    expect 'the error names the fix' grep -qF -- 'Fix it at the skill source or in the sync' "$copy.stderr"
+  fi
+}
+
+expect_skill_link existing-file pass references/x.md references/x.md
+expect_skill_link missing-file fail references/x.md
+expect_skill_link missing-asset-with-title fail 'references/x.md "Title"'
+expect_skill_link existing-file-with-fragment pass 'references/x.md#part' references/x.md
+expect_skill_link missing-file-with-fragment fail 'references/x.md#part'
+expect_skill_link https-url pass https://example.com/references/x.md
+expect_skill_link anchor pass '#anchor'
+expect_skill_link other-folder pass other/page.md
+expect_skill_link dot-slash pass ./page.md
+expect_skill_link dot-slash-references pass ./references/x.md
+
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

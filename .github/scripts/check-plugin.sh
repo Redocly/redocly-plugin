@@ -126,6 +126,17 @@ for skill in "$skills"/*/SKILL.md; do
     || fail "$(basename "$(dirname "$skill")") has a body of $body_bytes bytes. The limit is $SKILL_BODY_LIMIT bytes. Shorten the skill at its source, because the sync overwrites this file."
 done
 
+echo "Every link in a SKILL.md to a file in references/, assets/ or scripts/ points at a file in the skill folder, because the mirror gets those files only from an archive."
+for skill in "$skills"/*/SKILL.md; do
+  while read -r link; do
+    target="${link#\]\(}"
+    target="${target%%[ )]*}"
+    target="${target%%#*}"
+    [ -f "$(dirname "$skill")/$target" ] \
+      || fail "$(basename "$(dirname "$skill")") links to $target, which is not in the skill folder. Fix it at the skill source or in the sync, because the sync overwrites the skill."
+  done < <(grep -oE '\]\((references|assets|scripts)/[^)]*\)' "$skill" || true)
+done
+
 echo "$SERVER_JSON has the fields that the MCP Registry requires, and its description fits in 100 characters."
 [ -f "$SERVER_JSON" ] || fail "$SERVER_JSON is missing. The MCP Registry entry needs it."
 jq -e '.name | test("^com\\.redocly/[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?$")' "$SERVER_JSON" > /dev/null \
