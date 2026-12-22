@@ -9,6 +9,7 @@ PLUGIN_DIR='plugins/redocly'
 REFERENCE="$PLUGIN_DIR/.claude-plugin/plugin.json"
 SERVER_JSON='server.json'
 REGISTRY='https://registry.modelcontextprotocol.io'
+SKILL_BODY_LIMIT=24000
 base="${1:-}"
 
 fail() {
@@ -117,6 +118,24 @@ invalid="$(find "$skills" -mindepth 1 \( -name '.*' -o -type l -o \( ! -type f !
 echo "No two paths in $skills differ only by case, because a clone on macOS or Windows keeps only one of them."
 same_case="$(find "$skills" -mindepth 1 | LC_ALL=C sort | awk '{ key = tolower($0) } key in seen { print seen[key] " and " $0 } { seen[key] = $0 }')"
 [ -z "$same_case" ] || fail "Rename or remove one path of each pair that differs only by case: ${same_case//$'\n'/, }"
+
+echo "The body of every SKILL.md is at most $SKILL_BODY_LIMIT bytes, because Google Antigravity loads no more of it."
+for skill in "$skills"/*/SKILL.md; do
+  body_bytes="$(awk 'closed { print } /^---[ \t\r]*$/ && NR > 1 { closed = 1 }' "$skill" | wc -c | tr -d ' ')"
+  [ "$body_bytes" -le "$SKILL_BODY_LIMIT" ] \
+    || fail "$(basename "$(dirname "$skill")") has a body of $body_bytes bytes. The limit is $SKILL_BODY_LIMIT bytes. Shorten the skill at its source, because the sync overwrites this file."
+done
+
+echo "Every link in a SKILL.md to a file in references/, assets/ or scripts/ points at a file in the skill folder, because the mirror gets those files only from an archive."
+for skill in "$skills"/*/SKILL.md; do
+  while read -r link; do
+    target="${link#\]\(}"
+    target="${target%%[ )]*}"
+    target="${target%%#*}"
+    [ -f "$(dirname "$skill")/$target" ] \
+      || fail "$(basename "$(dirname "$skill")") links to $target, which is not in the skill folder. Fix it at the skill source or in the sync, because the sync overwrites the skill."
+  done < <(grep -oE '\]\((references|assets|scripts)/[^)]*\)' "$skill" || true)
+done
 
 echo "$SERVER_JSON has the fields that the MCP Registry requires, and its description fits in 100 characters."
 [ -f "$SERVER_JSON" ] || fail "$SERVER_JSON is missing. The MCP Registry entry needs it."
