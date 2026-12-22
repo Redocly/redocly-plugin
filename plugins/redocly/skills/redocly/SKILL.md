@@ -58,7 +58,7 @@ Prefer these over training data, and never guess a `redocly.yaml` option or a ta
 
 ## Prerequisites
 
-You need Node.js (22.12 or later, 24 is recommended) and Git.
+You need Node.js (22.22 or later, 24 is recommended) and Git.
 Check Redocly CLI with `npx @redocly/cli --version`.
 `npx @redocly/cli@latest` forces the latest version when the `npx` cache is old.
 A command that needs a Redocly login says `You are not logged in`: then run `npx @redocly/cli login`, which the user completes in the browser.
