@@ -21,7 +21,7 @@ jobs:
         with:
           # A pull request runs on a merge commit. Its first parent is the base branch.
           fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Install the latest Claude Code
@@ -32,3 +32,26 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: .github/scripts/check-plugin.sh "$BASE"
+      - name: Test the context sync and the skills check
+        if: ${{ !cancelled() }}
+        run: .github/scripts/test-context-sync.sh
+      - name: Install the latest Antigravity CLI
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSL --retry 3 https://antigravity.google/cli/install.sh | bash -s -- --dir "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "Antigravity CLI $("$HOME/.local/bin/agy" --version)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Validate the plugin with Antigravity
+        if: ${{ !cancelled() }}
+        # --strict would fail on .mcp.json, which Claude Code and Grok Build read. This filter comes from the Antigravity docs, section "Recommendations for CI".
+        run: |
+          agy plugin validate --json ./plugins/redocly | tee /dev/stderr | jq -e '
+            .manifest as $manifest |
+            [.findings[] | select(
+              .severity == "error" or (
+                .severity == "warning" and
+                (.file != ".mcp.json" and .file != "mcp.json" and .file != "AGENTS.md") and
+                (.file != "plugin.json" or $manifest == "plugin.json")
+              )
+            )] | length == 0
+          '

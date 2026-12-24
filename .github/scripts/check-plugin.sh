@@ -9,6 +9,7 @@ PLUGIN_DIR='plugins/redocly'
 REFERENCE="$PLUGIN_DIR/.claude-plugin/plugin.json"
 SERVER_JSON='server.json'
 REGISTRY='https://registry.modelcontextprotocol.io'
+SKILL_BODY_LIMIT=24000
 base="${1:-}"
 
 fail() {
@@ -82,13 +83,20 @@ for manifest in "$PLUGIN_DIR"/.*-plugin/plugin.json; do
   done < <(jq -r '.. | strings | select(startswith("./"))' "$manifest")
 done
 
+echo 'The Claude icon is the same image as the logo, because the Claude plugin directory asks for the icon in .claude-plugin.'
+cmp -s "$PLUGIN_DIR/assets/logo.png" "$PLUGIN_DIR/.claude-plugin/icon.png" \
+  || fail "Copy $PLUGIN_DIR/assets/logo.png to $PLUGIN_DIR/.claude-plugin/icon.png."
+
 echo "The plugin manifests and the marketplace entries agree with $REFERENCE."
 reference="$(jq -c . "$REFERENCE")"
 name="$(jq -r .name <<< "$reference")"
 for manifest in "$PLUGIN_DIR"/.*-plugin/plugin.json; do
   filter=.
+  expected="$reference"
   [ "$manifest" != "$codex" ] || filter='del(.mcpServers)'
-  keys="$(different_keys "$reference" "$(jq -c "$filter" "$manifest")")"
+  # Cursor's plugin schema allows only name and email in author.
+  [ "$manifest" != "$PLUGIN_DIR/.cursor-plugin/plugin.json" ] || expected="$(jq -c 'del(.author.url)' <<< "$reference")"
+  keys="$(different_keys "$expected" "$(jq -c "$filter" "$manifest")")"
   [ -z "$keys" ] || fail "$manifest has other values for: $keys"
 done
 for marketplace in .claude-plugin/marketplace.json .cursor-plugin/marketplace.json .agents/plugins/marketplace.json; do
@@ -96,6 +104,41 @@ for marketplace in .claude-plugin/marketplace.json .cursor-plugin/marketplace.js
   [ -n "$entry" ] || fail "$marketplace has no entry for the plugin $name."
   keys="$(different_keys "$reference" "$entry")"
   [ -z "$keys" ] || fail "The $name entry in $marketplace has other values for: $keys"
+done
+
+skills="$PLUGIN_DIR/skills"
+echo "Every entry in $skills is a skill folder with SKILL.md."
+for skill in "$skills"/*; do
+  { [ -d "$skill" ] && [ ! -L "$skill" ] && [ -f "$skill/SKILL.md" ]; } || fail "Make $skill a skill folder with SKILL.md, or remove it."
+done
+
+echo "The skill folders hold only regular files with the extension .md, .png, .jpg, .jpeg, .gif or .webp, and no hidden or executable file."
+invalid="$(find "$skills" -mindepth 1 \( -name '.*' -o -type l -o \( ! -type f ! -type d \) \
+  -o \( -type f \( -perm -u=x -o -perm -g=x -o -perm -o=x \) \) \
+  -o \( -type f ! \( -iname '*.md' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' -o -iname '*.webp' \) \) \) \
+  -print | sort)"
+[ -z "$invalid" ] || fail "Remove these paths, or make each a regular, not executable file with an allowed extension: ${invalid//$'\n'/, }"
+
+echo "No two paths in $skills differ only by case, because a clone on macOS or Windows keeps only one of them."
+same_case="$(find "$skills" -mindepth 1 | LC_ALL=C sort | awk '{ key = tolower($0) } key in seen { print seen[key] " and " $0 } { seen[key] = $0 }')"
+[ -z "$same_case" ] || fail "Rename or remove one path of each pair that differs only by case: ${same_case//$'\n'/, }"
+
+echo "The body of every SKILL.md is at most $SKILL_BODY_LIMIT bytes, because Google Antigravity loads no more of it."
+for skill in "$skills"/*/SKILL.md; do
+  body_bytes="$(awk 'closed { print } /^---[ \t\r]*$/ && NR > 1 { closed = 1 }' "$skill" | wc -c | tr -d ' ')"
+  [ "$body_bytes" -le "$SKILL_BODY_LIMIT" ] \
+    || fail "$(basename "$(dirname "$skill")") has a body of $body_bytes bytes. The limit is $SKILL_BODY_LIMIT bytes. Shorten the skill at its source, because the sync overwrites this file."
+done
+
+echo "Every link in a SKILL.md to a file in references/, assets/ or scripts/ points at a file in the skill folder, because the mirror gets those files only from an archive."
+for skill in "$skills"/*/SKILL.md; do
+  while read -r link; do
+    target="${link#\]\(}"
+    target="${target%%[ )]*}"
+    target="${target%%#*}"
+    [ -f "$(dirname "$skill")/$target" ] \
+      || fail "$(basename "$(dirname "$skill")") links to $target, which is not in the skill folder. Fix it at the skill source or in the sync, because the sync overwrites the skill."
+  done < <(grep -oE '\]\((references|assets|scripts)/[^)]*\)' "$skill" || true)
 done
 
 echo "$SERVER_JSON has the fields that the MCP Registry requires, and its description fits in 100 characters."
