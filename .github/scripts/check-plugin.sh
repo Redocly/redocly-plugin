@@ -83,6 +83,10 @@ for manifest in "$PLUGIN_DIR"/.*-plugin/plugin.json; do
   done < <(jq -r '.. | strings | select(startswith("./"))' "$manifest")
 done
 
+echo 'The Claude icon is the same image as the logo, because the Claude plugin directory asks for the icon in .claude-plugin.'
+cmp -s "$PLUGIN_DIR/assets/logo.png" "$PLUGIN_DIR/.claude-plugin/icon.png" \
+  || fail "Copy $PLUGIN_DIR/assets/logo.png to $PLUGIN_DIR/.claude-plugin/icon.png."
+
 echo "The plugin manifests and the marketplace entries agree with $REFERENCE."
 reference="$(jq -c . "$REFERENCE")"
 name="$(jq -r .name <<< "$reference")"
