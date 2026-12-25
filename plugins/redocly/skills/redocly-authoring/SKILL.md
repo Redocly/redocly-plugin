@@ -111,7 +111,7 @@ Child tags work only inside their parent: `tab` in `tabs`, `card` in `cards`, `n
 | `inline-svg` | An SVG file rendered inline, so CSS can style it | https://redocly.com/docs/platform/content/markdoc-tags/inline-svg.md |
 | `markdoc-example` | Markdoc source next to its rendered result | https://redocly.com/docs/platform/content/markdoc-tags/markdoc-example.md |
 
-All tags, with every attribute: https://redocly.com/docs/platform/content/markdoc-tags/tag-library.md
+All tags, each with a link to its page: https://redocly.com/docs/platform/content/markdoc-tags.md
 Tags that show an operation or schema from an API description are in the `redocly-api-docs` skill (https://redocly.com/.well-known/agent-skills/redocly-api-docs/SKILL.md).
 A project can define its own tags in `@theme/markdoc/schema.ts`, so read that file before using one.
 
